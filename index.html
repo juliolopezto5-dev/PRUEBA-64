@@ -1,0 +1,374 @@
+Para implementar la progresión del semestre de forma visual y funcional, he realizado los siguientes cambios en tu código:
+
+Barra de Progreso Visual: Añadida una nueva barra en la interfaz para que el jugador vea cuánto le falta para graduar el semestre.
+
+Lógica de Recompensa: Ahora, al dormir en casa, el sistema verifica si la barra llegó al 100%. Si es así, recibes la beca y el progreso se reinicia para el siguiente nivel de dificultad.
+
+Ajuste de Acciones: Estudiar en la UMU ahora aumenta directamente este progreso.
+
+Aquí tienes el código actualizado y listo para funcionar:
+
+HTML
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>AETERNUM UMU: SEMESTER PROGRESSION</title>
+    <style>
+        :root {
+            --bg: #030303; --umu: #8a151b; --grass: #1a301a; --path: #332b24;
+            --text: #c0c0c0; --money: #00ff88; --accent: #ff0044; --skin: #ffdbac; --study: #f1c40f;
+        }
+        * { box-sizing: border-box; image-rendering: pixelated; }
+        body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; margin: 0; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+
+        #narrator-kiosko {
+            background: #000; color: #fff; padding: 10px; text-align: center;
+            border-bottom: 2px solid var(--umu); font-style: italic; min-height: 50px;
+            text-shadow: 1px 1px #000; border-left: 10px solid var(--money);
+        }
+
+        #game-container {
+            position: relative; width: 1000px; height: 400px;
+            background: #111; margin: 5px auto;
+            border: 4px solid #333; overflow: hidden;
+            box-shadow: 0 0 30px #000;
+        }
+
+        #world { 
+            position: absolute; width: 1200px; height: 1200px; 
+            background-color: var(--grass);
+            background-image: 
+                radial-gradient(circle, #244224 1px, transparent 1px),
+                linear-gradient(90deg, transparent 400px, var(--path) 400px, var(--path) 460px, transparent 460px),
+                linear-gradient(0deg, transparent 400px, var(--path) 400px, var(--path) 460px, transparent 460px);
+            background-size: 30px 30px, 100% 100%, 100% 100%;
+            transition: transform 0.1s linear;
+        }
+
+        .guide-arrow {
+            position: absolute; width: 0; height: 0;
+            border-left: 8px solid transparent; border-right: 8px solid transparent;
+            border-bottom: 16px solid var(--money); z-index: 500; pointer-events: none;
+        }
+
+        .char-hd { position: absolute; width: 36px; height: 50px; z-index: 100; }
+        .head { width: 24px; height: 22px; background: var(--skin); margin: 0 auto; border: 3px solid #000; position: relative; }
+        .hair { width: 100%; height: 8px; background: #3d2b1f; position: absolute; top: -2px; }
+        .eye-p { width: 4px; height: 4px; background: #000; position: absolute; top: 10px; }
+        .eye-p.l { left: 4px; } .eye-p.r { right: 4px; }
+        .ojeras { position: absolute; bottom: 2px; width: 100%; height: 3px; background: rgba(80,0,100,0.3); display: none; }
+        .body-hd { width: 30px; height: 22px; background: #333; margin: -2px auto 0; border: 3px solid #000; position: relative; }
+        .leg { width: 8px; height: 10px; background: #1a1a1a; position: absolute; bottom: -8px; border: 2px solid #000; }
+        .leg.l { left: 6px; } .leg.r { right: 16px; }
+
+        .building { 
+            position: absolute; border: 4px solid #000; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; font-weight: bold; font-size: 10px; text-align: center;
+            box-shadow: 6px 6px 0 rgba(0,0,0,0.5);
+        }
+        .icon-retro { font-size: 30px; margin-bottom: 2px; }
+
+        .campus { background: #5d4037; width: 160px; height: 110px; left: 150px; top: 150px; }
+        .house { background: #455a64; width: 140px; height: 100px; left: 900px; top: 900px; }
+        .club { background: #283593; width: 140px; height: 110px; left: 150px; top: 900px; }
+        .casino { background: #1b5e20; width: 140px; height: 90px; left: 900px; top: 150px; }
+        .park { background: #2e7d32; width: 180px; height: 120px; left: 500px; top: 520px; border-radius: 20px; }
+        .gym { background: #bf360c; width: 140px; height: 100px; left: 900px; top: 520px; }
+
+        #ui-layer { display: grid; grid-template-columns: 280px 1fr 280px; gap: 10px; padding: 10px; background: #000; border-top: 4px solid var(--umu); flex-grow: 1; }
+        .bar-out { width: 100%; height: 10px; background: #111; border: 1px solid #333; margin: 3px 0; overflow: hidden;}
+        .bar-in { height: 100%; width: 0%; transition: 0.5s; }
+        .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        button { background: #111; color: #fff; border: 2px solid #444; padding: 8px; cursor: pointer; font-family: inherit; font-size: 0.7em; text-transform: uppercase; }
+        button:hover { border-color: var(--money); }
+        #event-log { background: #080808; border: 2px solid #222; padding: 8px; height: 60px; overflow-y: auto; color: #00ff00; font-size: 0.8em; margin-bottom: 5px; }
+
+        #objective-panel { background: #111; border: 1px solid #444; padding: 5px; margin-bottom: 5px; font-size: 0.75em; color: var(--study); }
+
+        #final-screen, #tutorial-screen, #event-overlay, #choice-overlay { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.95); z-index: 999999; flex-direction: column; align-items: center; justify-content: center; padding: 40px; 
+        }
+        #tutorial-screen { display: flex; }
+        .choice-box { background: #050505; border: 4px solid var(--umu); padding: 30px; text-align: center; max-width: 500px; }
+    </style>
+</head>
+<body>
+
+<div id="narrator-kiosko">Guía: "Bienvenido a la vida adulta. Gestiona tus pasos... o tus cenizas."</div>
+
+<div id="tutorial-screen">
+    <div style="max-width: 600px; border: 4px solid var(--umu); padding: 30px; background: #050505;">
+        <h2 style="color:var(--umu); text-align:center;">MANUAL PIXEL-LIFE</h2>
+        <p><b>Controles:</b> WASD o Flechas para moverte.</p>
+        <p><b>Objetivo:</b> Estudia en la UMU para completar el semestre. Si terminas el progreso al 100% antes de dormir, cobrarás la beca.</p>
+        <button onclick="closeTutorial()" style="width:100%; border-color:var(--money); color:var(--money); padding:10px; cursor:pointer;">EMPEZAR VIDA</button>
+    </div>
+</div>
+
+<div id="choice-overlay">
+    <div class="choice-box">
+        <h2 id="choice-title" style="color:var(--accent)">DECISIÓN CRÍTICA</h2>
+        <p id="choice-desc">Descripción aquí</p>
+        <div style="display:flex; gap:10px; justify-content: center;">
+            <button id="btn-choice-1" style="border-color:var(--money); color:var(--money)">Opción 1</button>
+            <button id="btn-choice-2" style="border-color:var(--umu); color:var(--umu)">Opción 2</button>
+        </div>
+    </div>
+</div>
+
+<div id="event-overlay">
+    <div style="text-align:center; max-width:500px;">
+        <h1 style="color:var(--accent)">PRESIÓN SOCIAL</h1>
+        <p id="event-text">Javi: "Venga pringao, es tu primer día en la UMU. Echarse un pitillo es tradición..."</p>
+        <button onclick="firstSmokeAction()" style="border-color:var(--accent); color:var(--accent); padding:20px;">ACEPTAR Y FUMAR (OBLIGATORIO)</button>
+    </div>
+</div>
+
+<div id="game-container">
+    <div id="world">
+        <div class="building campus"><span class="icon-retro">📖</span>UMU</div>
+        <div class="building house"><span class="icon-retro">🏠</span>CASA</div>
+        <div class="building club"><span class="icon-retro">🍷</span>CLUB</div>
+        <div class="building casino"><span class="icon-retro">🎰</span>CASINO</div>
+        <div class="building park"><span class="icon-retro">🌳</span>PARQUE</div>
+        <div class="building gym"><span class="icon-retro">💪</span>GYM</div>
+        <div id="npc-javi" class="char-hd" style="left: 230px; top: 280px;"><div class="head" style="background:#4fc3f7"><div class="hair" style="background:#000"></div><div class="eye-p l"></div><div class="eye-p r"></div></div><div class="body-hd"></div><div class="leg l"></div><div class="leg r"></div></div>
+        <div id="npc-random" class="char-hd" style="left: 580px; top: 550px; display:none;"><div class="head" id="npc-random-head"><div class="hair" id="npc-random-hair"></div><div class="eye-p l"></div><div class="eye-p r"></div></div><div class="body-hd"></div><div class="leg l"></div><div class="leg r"></div></div>
+        <div id="player" class="char-hd"><div class="head"><div class="hair"></div><div class="eye-p l"></div><div class="eye-p r"></div><div class="ojeras" id="ojeras"></div></div><div class="body-hd" id="player-shirt"></div><div class="leg l"></div><div class="leg r"></div></div>
+    </div>
+    <div id="arrows-container"></div>
+</div>
+
+<div id="ui-layer">
+    <div class="stat-panel">
+        <div>SALUD (HP): <span id="v-hp">100</span>%</div>
+        <div class="bar-out"><div id="b-hp" class="bar-in" style="background:var(--money)"></div></div>
+        <div>PAZ MENTAL: <span id="v-mp">100</span>%</div>
+        <div class="bar-out"><div id="b-mp" class="bar-in" style="background:#3498db"></div></div>
+        <div>FAMILIA: <span id="v-fam">80</span>%</div>
+        <div class="bar-out"><div id="b-fam" class="bar-in" style="background:#f06292"></div></div>
+        <div style="color:var(--money); font-size: 1.1em; margin-top:5px;">CASH: $<span id="v-cash">200</span></div>
+    </div>
+    <div>
+        <div id="objective-panel">PROGRESS SEMESTRE: <span id="v-study">0</span>%</div>
+        <div class="bar-out" style="height:15px; margin-bottom:10px;"><div id="b-study" class="bar-in" style="background:var(--study)"></div></div>
+        <div id="event-log"></div>
+        <div id="actions" class="action-grid"></div>
+    </div>
+    <div class="stat-panel" style="font-size:0.8em;">
+        <b>EDAD:</b> <span id="v-age">18</span> | <b>ENERGÍA:</b> <span id="v-energy">8</span>/8<br>
+        <div id="social-list" style="margin-top:5px; border-top:1px solid #222; padding-top:5px;"></div>
+    </div>
+</div>
+
+<div id="final-screen">
+    <h1 id="final-title" style="color: var(--umu); font-size: 4em;">DESTINO SELLADO</h1>
+    <p id="final-msg" style="max-width: 800px; font-size: 1.2em; color: #888; line-height: 1.8; margin: 30px 0;"></p>
+    <div id="credits" style="color:#555; font-size:0.8em;">Creadores: Gemini IA & Tú</div>
+    <button onclick="location.reload()" style="margin-top: 30px; border-color: var(--umu); padding: 15px 50px; background: transparent; color: white; border: 1px solid var(--umu);">REINICIAR</button>
+</div>
+
+<script>
+    let p = { 
+        x: 950, y: 950, age: 18, totalSem: 1, hp: 100, mp: 100, cash: 200, energy: 8, 
+        studyProgress: 0, partner: null, loc: "Calle", smoking: false, firstSmoke: true, 
+        javiLife: true, padresRel: 80, elenaRel: 100, ad: 0, kids: 0 
+    };
+
+    const world = document.getElementById('world');
+    const player = document.getElementById('player');
+    const actionsDiv = document.getElementById('actions');
+    const narrator = document.getElementById('narrator-kiosko');
+    const keys = {};
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    function gameLoop() {
+        let speed = 5;
+        let moved = false;
+        if (keys['ArrowUp'] || keys['KeyW']) { p.y -= speed; moved = true; }
+        if (keys['ArrowDown'] || keys['KeyS']) { p.y += speed; moved = true; }
+        if (keys['ArrowLeft'] || keys['KeyA']) { p.x -= speed; moved = true; }
+        if (keys['ArrowRight'] || keys['KeyD']) { p.x += speed; moved = true; }
+
+        if (moved) {
+            p.x = Math.max(0, Math.min(1160, p.x));
+            p.y = Math.max(0, Math.min(1160, p.y));
+            player.style.left = p.x + 'px';
+            player.style.top = p.y + 'px';
+            world.style.transform = `translate(${500 - p.x}px, ${200 - p.y}px)`;
+            checkProximity();
+        }
+        updateArrows();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function checkProximity() {
+        let near = "Calle";
+        if (inBox(p.x, p.y, 150, 150, 180, 120)) near = "Campus";
+        if (inBox(p.x, p.y, 900, 900, 150, 110)) near = "Casa";
+        if (inBox(p.x, p.y, 150, 900, 150, 130)) near = "Club";
+        if (inBox(p.x, p.y, 900, 150, 160, 100)) near = "Casino";
+        if (inBox(p.x, p.y, 500, 520, 200, 140)) near = "Parque";
+        if (inBox(p.x, p.y, 900, 520, 140, 100)) near = "Gym";
+
+        if (p.loc !== near) {
+            p.loc = near;
+            if (p.loc === "Parque") spawnRandomNPC();
+            renderActions();
+            if(p.firstSmoke && p.loc === "Campus") document.getElementById('event-overlay').style.display = "flex";
+        }
+    }
+
+    function inBox(px, py, x, y, w, h) { return px > x - 30 && px < x + w + 30 && py > y - 30 && py < y + h + 30; }
+
+    function spawnRandomNPC() {
+        const npc = document.getElementById('npc-random');
+        const roll = Math.random();
+        npc.style.display = (roll < 0.6) ? "block" : "none";
+        if (roll < 0.2) { p.currentNpc = "Lucía"; say("Narrador: 'Lucía está aquí... huye si no quieres oír sus dramas.'"); }
+        else if (roll < 0.4) { p.currentNpc = "Profesor"; say("Narrador: 'Tu profesor de primaria te mira con decepción.'"); }
+        else if (roll < 0.6) { p.currentNpc = "Kaze"; say("Narrador: '¡Es Kaze! Murcia tiene banda sonora hoy.'"); }
+    }
+
+    function renderActions() {
+        actionsDiv.innerHTML = "";
+        const canAct = p.energy > 0;
+        
+        if (p.loc === "Casa") {
+            addBtn("DORMIR / PASAR SEMESTRE", () => passSemester());
+            if (canAct && p.cash < 100) addBtn("ROBAR A PADRES", () => {
+                if (Math.random() > 0.6) { p.padresRel -= 40; say("Guía: '¡TE HAN PILLADO! Mal hijo...'"); }
+                else { p.cash += 150; say("Guía: 'Coges $150 del cajón. Tu conciencia pesa.'"); }
+                p.energy--; updateUI();
+            });
+        }
+        
+        if (canAct) {
+            if (p.loc === "Campus") {
+                addBtn("ESTUDIAR (+25% PROGRESO)", () => doAction("Hincas los codos.", 0, -10, 0, 25));
+                if (p.age >= 20 && !p.partner) addBtn("CONOCER ELENA", () => { p.partner = "Elena"; say("Elena: '¿Eres de los que fuman? Espero que no'."); updateUI(); });
+            }
+            if (p.loc === "Gym") addBtn("ENTRENAR (-$40)", () => doAction("Sudas píxeles.", p.smoking?2:15, 10, -40));
+            if (p.loc === "Casino") addBtn("RULETA ($100)", () => {
+                if (Math.random() > 0.6) { p.cash += 400; say("¡GANASTE!"); } else { p.cash -= 100; say("Perdiste."); }
+                p.energy--; updateUI();
+            });
+            if (p.loc === "Club") addBtn("FIESTA (-$80)", () => doAction("Te olvidas de tus problemas.", 0, 40, -80));
+            
+            addBtn(p.smoking ? "FUMAR" : "RECAER", () => { 
+                p.padresRel -= 5; 
+                if(p.partner) p.elenaRel -= 15; 
+                doAction("Fumas.", -4, 25, -10); 
+            });
+        }
+    }
+
+    function passSemester() {
+        let msg = "Nuevo semestre. ";
+        
+        // Verificación de Beca
+        if (p.studyProgress >= 100) {
+            p.cash += 500;
+            msg = "¡SEMESTRE SUPERADO! Has cobrado la beca de $500. ";
+            say("Narrador: 'Tu esfuerzo académico da sus frutos... por ahora.'");
+        } else {
+            msg = "Semestre finalizado sin beca (necesitabas 100% de progreso). ";
+            say("Narrador: 'Tus padres te miran con desprecio por tus notas.'");
+            p.padresRel -= 10;
+        }
+
+        // Reset de progreso y costes de vida
+        p.studyProgress = 0;
+        p.energy = 8;
+        p.totalSem++;
+        if (p.totalSem % 2 == 0) p.age++;
+        p.cash -= 150; // Coste de alquiler/comida
+        if (p.smoking) p.hp -= 8;
+
+        writeLog(msg);
+        updateUI();
+        renderActions();
+    }
+
+    function closeTutorial() { document.getElementById('tutorial-screen').style.display = 'none'; gameLoop(); }
+    
+    function firstSmokeAction() { 
+        p.smoking = true; 
+        p.firstSmoke = false; 
+        document.getElementById('event-overlay').style.display = "none"; 
+        say("Guía: 'Felicidades, acabas de cavar tu primera fosa.'"); 
+        updateUI(); 
+        renderActions(); 
+    }
+
+    function doAction(msg, hp=0, mp=0, cash=0, study=0) { 
+        p.hp = Math.max(0, Math.min(100, p.hp + hp)); 
+        p.mp = Math.max(0, Math.min(100, p.mp + mp)); 
+        p.cash += cash; 
+        p.studyProgress = Math.min(100, p.studyProgress + study); 
+        p.energy--; 
+        writeLog(msg); 
+        updateUI(); 
+        renderActions(); 
+    }
+
+    function say(txt) { narrator.innerText = txt; }
+    function writeLog(txt) { const log = document.getElementById('event-log'); log.innerHTML = ">> " + txt + "<br>" + log.innerHTML; }
+    function addBtn(txt, fn) { const b = document.createElement('button'); b.innerText = txt; b.onclick = fn; actionsDiv.appendChild(b); }
+
+    function updateUI() {
+        document.getElementById('v-hp').innerText = Math.round(p.hp);
+        document.getElementById('v-mp').innerText = Math.round(p.mp);
+        document.getElementById('v-fam').innerText = Math.round(p.padresRel);
+        document.getElementById('v-cash').innerText = p.cash;
+        document.getElementById('v-age').innerText = p.age;
+        document.getElementById('v-energy').innerText = p.energy;
+        document.getElementById('v-study').innerText = p.studyProgress;
+        
+        document.getElementById('b-hp').style.width = p.hp + "%";
+        document.getElementById('b-mp').style.width = p.mp + "%";
+        document.getElementById('b-fam').style.width = p.padresRel + "%";
+        document.getElementById('b-study').style.width = p.studyProgress + "%";
+        
+        document.getElementById('ojeras').style.display = p.mp < 40 ? "block" : "none";
+        
+        renderSocial();
+        if (p.hp <= 0) finish("FALLECISTE: TUS PULMONES NO AGUANTARON MÁS");
+        if (p.cash <= -300) finish("BANCARROTA: LAS DEUDAS TE HAN SEPULTADO");
+    }
+
+    function updateArrows() {
+        const cont = document.getElementById('arrows-container'); cont.innerHTML = "";
+        const dests = [{n:"UMU",x:240,y:210},{n:"CASA",x:975,y:955},{n:"CLUB",x:225,y:965},{n:"CASINO",x:980,y:200},{n:"GYM",x:970,y:570}];
+        dests.forEach(d => {
+            let dx = d.x - p.x, dy = d.y - p.y;
+            if (Math.sqrt(dx*dx+dy*dy) > 250) {
+                const a = document.createElement('div'); a.className='guide-arrow';
+                let ang = Math.atan2(dy, dx);
+                a.style.left = (500 + Math.cos(ang)*220)+'px'; a.style.top = (200 + Math.sin(ang)*180)+'px';
+                a.style.transform = `translate(-50%,-50%) rotate(${ang*180/Math.PI+90}deg)`;
+                cont.appendChild(a);
+            }
+        });
+    }
+
+    function renderSocial() {
+        const s = document.getElementById('social-list');
+        s.innerHTML = `PADRES: ${p.padresRel}% | JAVI: ${p.javiLife?'VIVO':'RIP'}`;
+        if (p.partner) s.innerHTML += `<br><span style="color:var(--accent)">NOVIA: ELENA (${p.elenaRel}%)</span>`;
+    }
+
+    function finish(m) { 
+        document.getElementById('ui-layer').style.display = "none"; 
+        document.getElementById('game-container').style.display = "none"; 
+        document.getElementById('final-screen').style.display = "flex"; 
+        document.getElementById('final-msg').innerText = m; 
+    }
+</script>
+</body>
+</html>
